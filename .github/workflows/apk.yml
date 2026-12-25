@@ -1,0 +1,68 @@
+name: Crear APK
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Compilar y publicar
+        env:
+          GH_TOKEN: ${{ github.token }}
+          N: ${{ github.run_number }}
+        run: |
+          set -e
+          BT=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
+          JAR=$(ls $ANDROID_HOME/platforms/android-*/android.jar | sort -V | tail -1)
+          cat > AndroidManifest.xml <<'XML'
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.losmatracas.web">
+            <uses-permission android:name="android.permission.INTERNET"/>
+            <application android:label="Los Matracas" android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
+              <activity android:name=".Main" android:exported="true" android:configChanges="orientation|screenSize">
+                <intent-filter>
+                  <action android:name="android.intent.action.MAIN"/>
+                  <category android:name="android.intent.category.LAUNCHER"/>
+                </intent-filter>
+              </activity>
+            </application>
+          </manifest>
+          XML
+          cat > Main.java <<'JAVA'
+          package com.losmatracas.web;
+          import android.app.Activity;
+          import android.content.Intent;
+          import android.net.Uri;
+          import android.os.Bundle;
+          import android.webkit.WebView;
+          import android.webkit.WebViewClient;
+          public class Main extends Activity {
+            WebView w;
+            public void onCreate(Bundle b) {
+              super.onCreate(b);
+              w = new WebView(this);
+              w.getSettings().setJavaScriptEnabled(true);
+              w.getSettings().setDomStorageEnabled(true);
+              w.setWebViewClient(new WebViewClient() {
+                public boolean shouldOverrideUrlLoading(WebView v, String url) {
+                  if (url.startsWith("https://david-png10.github.io/")) return false;
+                  try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url))); } catch (Exception e) {}
+                  return true;
+                }
+              });
+              setContentView(w);
+              w.loadUrl("https://david-png10.github.io/LOS-MATRACAS-/");
+            }
+            public void onBackPressed() {
+              if (w.canGoBack()) w.goBack(); else super.onBackPressed();
+            }
+          }
+          JAVA
+          mkdir obj
+          javac -source 8 -target 8 -classpath $JAR -d obj Main.java
+          $BT/d8 --lib $JAR --min-api 24 --output . $(find obj -name '*.class')
+          $BT/aapt2 link -o base.apk --manifest AndroidManifest.xml -I $JAR --min-sdk-version 24 --target-sdk-version 34 --version-code $N --version-name 1.$N
+          zip -j base.apk classes.dex
+          $BT/zipalign -f 4 base.apk alineado.apk
+          keytool -genkeypair -keystore k.jks -storepass matracas -keypass matracas -alias a -keyalg RSA -keysize 2048 -validity 10000 -dname CN=Matracas
+          $BT/apksigner sign --ks k.jks --ks-pass pass:matracas --out matracas.apk alineado.apk
+          gh release create apk-$N matracas.apk --repo $GITHUB_REPOSITORY --title "APK Los Matracas $N" --notes "App del clan"
