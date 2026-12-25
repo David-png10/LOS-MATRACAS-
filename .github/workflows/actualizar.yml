@@ -1,0 +1,29 @@
+# This is a basic workflow to help you get started with Actions
+
+name: Actualizar web del clan
+on:
+  schedule:
+    - cron: "17 5 * * *"
+  workflow_dispatch:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v6
+      - run: python3 actualizar_matracas.py
+        env:
+          COC_TOKEN: ${{ secrets.COC_TOKEN }}
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: sitio
+      - id: pages
+        uses: actions/deploy-pages@v4
